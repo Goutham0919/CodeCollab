@@ -1,0 +1,21 @@
+{
+  "name": "collab-platform-root",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install --prefix services/api-gateway && npm install --prefix services/auth-service && npm install --prefix services/collaboration-service && npm install --prefix services/ai-service && npm install --prefix services/execution-service && npm install --prefix services/notification-service && npm install --prefix frontend",
+    "start:gateway": "node services/api-gateway/src/index.js",
+    "start:auth": "node services/auth-service/src/index.js",
+    "start:collab": "node services/collaboration-service/src/index.js",
+    "start:ai": "node services/ai-service/src/index.js",
+    "start:exec": "node services/execution-service/src/index.js",
+    "start:notif": "node services/notification-service/src/index.js",
+    "start:frontend": "npm run dev --prefix frontend",
+    "predev": "node scripts/kill-ports.js",
+    "dev": "concurrently --kill-others-on-fail -n gateway,auth,collab,ai,exec,notif,frontend -c cyan,green,yellow,magenta,red,blue,white \"npm run start:gateway\" \"npm run start:auth\" \"npm run start:collab\" \"npm run start:ai\" \"npm run start:exec\" \"npm run start:notif\" \"npm run start:frontend\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "docx": "^9.6.1"
+  }
+}

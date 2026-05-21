@@ -1,0 +1,55 @@
+name: Security Scan
+
+on:
+  schedule:
+    - cron: '0 2 * * 1'   # Every Monday at 2 AM UTC
+  push:
+    branches: [main]
+
+jobs:
+  dependency-audit:
+    name: Dependency Audit
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        dir:
+          - services/api-gateway
+          - services/auth-service
+          - services/collaboration-service
+          - services/ai-service
+          - services/execution-service
+          - services/notification-service
+          - frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install deps
+        run: npm ci
+        working-directory: ${{ matrix.dir }}
+      - name: Audit
+        run: npm audit --audit-level=high
+        working-directory: ${{ matrix.dir }}
+
+  container-scan:
+    name: Container Vulnerability Scan
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [auth-service, collaboration-service, ai-service, execution-service]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t scan-target services/${{ matrix.service }}
+      - name: Run Trivy scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: scan-target
+          format: sarif
+          output: trivy-${{ matrix.service }}.sarif
+          severity: CRITICAL,HIGH
+      - name: Upload SARIF
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-${{ matrix.service }}.sarif

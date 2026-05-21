@@ -1,0 +1,528 @@
+openapi: 3.0.3
+info:
+  title: CodeCollab Platform API
+  version: 1.0.0
+  description: |
+    AI-Powered Distributed Code Collaboration Platform.
+
+    **Base URL:** `http://localhost:3000/api`
+
+    **Authentication:** All protected endpoints require a Bearer JWT in the `Authorization` header.
+    Obtain tokens via `/auth/login` or `/auth/register`.
+
+  contact:
+    name: API Support
+    email: support@codecollab.example.com
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:3000/api
+    description: Local development (via API Gateway)
+
+tags:
+  - name: Auth
+    description: Authentication & session management
+  - name: Users
+    description: User profile management
+  - name: Workspaces
+    description: Workspace CRUD and membership
+  - name: Projects
+    description: Projects within workspaces
+  - name: Files
+    description: File management and version history
+  - name: AI
+    description: AI-powered code assistance (OpenAI GPT-4o)
+  - name: Execute
+    description: Sandboxed code execution (Docker)
+  - name: Notifications
+    description: In-app notifications and team chat
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:           { type: string, format: uuid }
+        email:        { type: string, format: email }
+        username:     { type: string }
+        display_name: { type: string, nullable: true }
+        avatar_url:   { type: string, nullable: true }
+        bio:          { type: string, nullable: true }
+        github_id:    { type: string, nullable: true }
+        is_verified:  { type: boolean }
+        created_at:   { type: string, format: date-time }
+
+    AuthResponse:
+      type: object
+      properties:
+        user:         { $ref: '#/components/schemas/User' }
+        accessToken:  { type: string }
+        refreshToken: { type: string }
+
+    Workspace:
+      type: object
+      properties:
+        id:          { type: string, format: uuid }
+        name:        { type: string }
+        slug:        { type: string }
+        description: { type: string, nullable: true }
+        owner_id:    { type: string, format: uuid }
+        is_public:   { type: boolean }
+        role:        { type: string, enum: [owner, admin, editor, viewer] }
+        created_at:  { type: string, format: date-time }
+        updated_at:  { type: string, format: date-time }
+
+    Project:
+      type: object
+      properties:
+        id:           { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        name:         { type: string }
+        description:  { type: string, nullable: true }
+        language:     { type: string }
+        is_archived:  { type: boolean }
+        created_at:   { type: string, format: date-time }
+
+    File:
+      type: object
+      properties:
+        id:         { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        parent_id:  { type: string, format: uuid, nullable: true }
+        name:       { type: string }
+        path:       { type: string }
+        type:       { type: string, enum: [file, folder] }
+        content:    { type: string, nullable: true }
+        language:   { type: string, nullable: true }
+        version:    { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    ExecutionResult:
+      type: object
+      properties:
+        execId:      { type: string, format: uuid }
+        stdout:      { type: string }
+        stderr:      { type: string }
+        exitCode:    { type: integer }
+        timedOut:    { type: boolean }
+        oomKilled:   { type: boolean }
+        executionMs: { type: integer }
+
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+
+security:
+  - BearerAuth: []
+
+paths:
+  # ─── Auth ──────────────────────────────────────────────────────────────────
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Register a new user account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, username, password]
+              properties:
+                email:       { type: string, format: email }
+                username:    { type: string, minLength: 3, maxLength: 30 }
+                password:    { type: string, minLength: 8 }
+                displayName: { type: string }
+      responses:
+        '201':
+          description: Successfully registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '409': { description: Email or username already taken }
+        '422': { description: Validation error }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Login with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:    { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { description: Invalid credentials }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Rotate JWT using a refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200': { description: New token pair issued, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '401': { description: Invalid or expired refresh token }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout — revoke all tokens
+      responses:
+        '200': { description: Logged out }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get the authenticated user's profile
+      responses:
+        '200': { description: User profile, content: { application/json: { schema: { properties: { user: { $ref: '#/components/schemas/User' } } } } } }
+
+  /auth/github:
+    get:
+      tags: [Auth]
+      security: []
+      summary: Initiate GitHub OAuth flow
+      responses:
+        '302': { description: Redirect to GitHub authorization }
+
+  # ─── Workspaces ────────────────────────────────────────────────────────────
+  /workspaces:
+    get:
+      tags: [Workspaces]
+      summary: List all workspaces the user belongs to
+      responses:
+        '200': { description: Workspace list }
+    post:
+      tags: [Workspaces]
+      summary: Create a new workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:        { type: string }
+                description: { type: string }
+                isPublic:    { type: boolean }
+      responses:
+        '201': { description: Workspace created }
+
+  /workspaces/{id}:
+    get:
+      tags: [Workspaces]
+      summary: Get workspace details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Workspace }
+        '404': { description: Not found }
+
+  /workspaces/{id}/invite:
+    post:
+      tags: [Workspaces]
+      summary: Invite a collaborator by email
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+                role:  { type: string, enum: [admin, editor, viewer] }
+      responses:
+        '200': { description: Invite link generated }
+
+  # ─── Projects ──────────────────────────────────────────────────────────────
+  /projects:
+    get:
+      tags: [Projects]
+      summary: List projects in a workspace
+      parameters:
+        - name: workspaceId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Project list }
+    post:
+      tags: [Projects]
+      summary: Create a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspaceId, name]
+              properties:
+                workspaceId: { type: string, format: uuid }
+                name:        { type: string }
+                description: { type: string }
+                language:    { type: string }
+      responses:
+        '201': { description: Project created }
+
+  # ─── Files ─────────────────────────────────────────────────────────────────
+  /files/{projectId}/tree:
+    get:
+      tags: [Files]
+      summary: Get the file tree for a project
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Nested file tree }
+
+  /files/file/{id}:
+    get:
+      tags: [Files]
+      summary: Get a single file with live content
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: File with content }
+    patch:
+      tags: [Files]
+      summary: Update file metadata / content
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated file }
+    delete:
+      tags: [Files]
+      summary: Delete a file or folder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Deleted }
+
+  /files/file/{id}/versions:
+    get:
+      tags: [Files]
+      summary: Get version history for a file
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Version list }
+
+  # ─── AI ────────────────────────────────────────────────────────────────────
+  /ai/complete:
+    post:
+      tags: [AI]
+      summary: Inline code completion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, language]
+              properties:
+                code:      { type: string }
+                language:  { type: string }
+      responses:
+        '200': { description: Completion text, content: { application/json: { schema: { properties: { completion: { type: string } } } } } }
+
+  /ai/bugs:
+    post:
+      tags: [AI]
+      summary: Detect bugs and code issues
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, language]
+              properties:
+                code:     { type: string }
+                language: { type: string }
+      responses:
+        '200': { description: Issue list }
+
+  /ai/refactor:
+    post:
+      tags: [AI]
+      summary: Refactor code with AI
+      responses:
+        '200': { description: Refactored code and explanation }
+
+  /ai/explain:
+    post:
+      tags: [AI]
+      summary: Explain code in plain English
+      responses:
+        '200': { description: Explanation text }
+
+  /ai/docs:
+    post:
+      tags: [AI]
+      summary: Generate documentation for code
+      responses:
+        '200': { description: Code with documentation added }
+
+  /ai/tests:
+    post:
+      tags: [AI]
+      summary: Generate unit tests for code
+      responses:
+        '200': { description: Test code }
+
+  /ai/chat:
+    post:
+      tags: [AI]
+      summary: Streaming AI chat assistant (Server-Sent Events)
+      description: Returns a text/event-stream response. Each event has `data: {"chunk": "..."}`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messages]
+              properties:
+                messages:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      role:    { type: string, enum: [user, assistant] }
+                      content: { type: string }
+                context: { type: string, description: Current file content for context }
+      responses:
+        '200': { description: SSE stream }
+
+  # ─── Execution ─────────────────────────────────────────────────────────────
+  /execute:
+    post:
+      tags: [Execute]
+      summary: Execute code in a sandboxed Docker container
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language, code]
+              properties:
+                language: { type: string, enum: [javascript, python, java, cpp] }
+                code:     { type: string, maxLength: 100000 }
+                stdin:    { type: string }
+      responses:
+        '200':
+          description: Execution result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExecutionResult' }
+        '422': { description: Validation error or unsupported language }
+
+  # ─── Notifications ─────────────────────────────────────────────────────────
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Get all notifications for the authenticated user
+      responses:
+        '200': { description: Notification list }
+
+  /notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Marked as read }
+
+  /chat/{workspaceId}:
+    get:
+      tags: [Notifications]
+      summary: Get chat history for a workspace
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 200 }
+      responses:
+        '200': { description: Chat messages }
+    post:
+      tags: [Notifications]
+      summary: Send a chat message
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:     { type: string }
+                messageType: { type: string, enum: [text, code, ai] }
+      responses:
+        '201': { description: Message sent }

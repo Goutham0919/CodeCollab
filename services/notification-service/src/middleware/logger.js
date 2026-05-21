@@ -1,0 +1,6 @@
+const winston = require('winston');
+module.exports = winston.createLogger({
+  level: 'info',
+  format: winston.format.combine(winston.format.timestamp(), process.env.NODE_ENV === 'production' ? winston.format.json() : winston.format.prettyPrint()),
+  transports: [new winston.transports.Console()],
+});

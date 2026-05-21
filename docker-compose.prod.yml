@@ -1,0 +1,69 @@
+version: '3.9'
+# Production overrides — use with: docker compose -f docker-compose.yml -f docker-compose.prod.yml up
+
+services:
+  api-gateway:
+    restart: always
+    environment:
+      NODE_ENV: production
+    deploy:
+      replicas: 2
+      resources:
+        limits:   { cpus: '0.5', memory: 512M }
+        reservations: { cpus: '0.1', memory: 128M }
+
+  auth-service:
+    restart: always
+    environment:
+      NODE_ENV: production
+    deploy:
+      replicas: 2
+
+  collaboration-service:
+    restart: always
+    environment:
+      NODE_ENV: production
+    deploy:
+      replicas: 3
+
+  ai-service:
+    restart: always
+    environment:
+      NODE_ENV: production
+    deploy:
+      replicas: 2
+
+  execution-service:
+    restart: always
+    environment:
+      NODE_ENV: production
+    deploy:
+      replicas: 2
+
+  notification-service:
+    restart: always
+    environment:
+      NODE_ENV: production
+
+  frontend:
+    restart: always
+
+  postgres:
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    deploy:
+      resources:
+        limits:   { memory: 1G }
+        reservations: { memory: 256M }
+
+  redis:
+    restart: always
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD}
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --save 900 1
+      --save 300 10
